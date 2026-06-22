@@ -1,0 +1,89 @@
+spring:
+  application:
+    name: ${SPRING_APPLICATION_NAME:capimovil-seguimiento-service}
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:local}
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/capimovil_seguimiento_db}
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${SPRING_DATASOURCE_PASSWORD:postgres}
+  jpa:
+    hibernate:
+      ddl-auto: ${SPRING_JPA_HIBERNATE_DDL_AUTO:update}
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+  jackson:
+     time-zone: America/Lima
+
+server:
+  port: ${SERVER_PORT:8086}
+
+app:
+  cors:
+    allowed-origin-patterns: ${APP_CORS_ALLOWED_ORIGIN_PATTERNS:http://localhost:4200,http://127.0.0.1:4200,http://localhost:5173,http://localhost:8080}
+  jwt:
+    secret: ${APP_JWT_SECRET:CAMBIA_ESTE_SECRETO_DEBE_SER_LARGO_MINIMO_32_CARACTERES}
+    expiration-ms: ${APP_JWT_EXPIRATION_MS:86400000}
+  http:
+    connect-timeout-ms: ${APP_HTTP_CONNECT_TIMEOUT_MS:5000}
+    read-timeout-ms: ${APP_HTTP_READ_TIMEOUT_MS:10000}
+  integrations:
+    usuarios-service:
+      base-url: ${USUARIOS_SERVICE_BASE_URL:http://localhost:8083}
+    transporte-service:
+      base-url: ${TRANSPORTE_SERVICE_BASE_URL:http://localhost:8084}
+    notificaciones-service:
+      base-url: ${NOTIFICACIONES_SERVICE_BASE_URL:http://localhost:8085}
+  bootstrap:
+    enabled: ${SEGUIMIENTO_BOOTSTRAP_ENABLED:false}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+eureka:
+  client:
+    register-with-eureka: ${EUREKA_REGISTER_WITH_EUREKA:true}
+    fetch-registry: ${EUREKA_FETCH_REGISTRY:true}
+    service-url:
+      defaultZone: ${EUREKA_DEFAULT_ZONE:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: ${EUREKA_PREFER_IP_ADDRESS:true}
+    instance-id: ${spring.application.name}:${random.value}
+
+logging:
+  level:
+    root: INFO
+    com.capimovil.app: INFO
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+
+app:
+  bootstrap:
+    enabled: true
+
+---
+spring:
+  config:
+    activate:
+      on-profile: docker
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://capimovil-seguimiento-postgres:5432/capimovil_seguimiento_db}
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${SPRING_DATASOURCE_PASSWORD:postgres}
+
+app:
+  bootstrap:
+    enabled: false
