@@ -2,6 +2,17 @@
 /.idea
 *.iml
 *.log
+logs/
 /.classpath
 /.project
 /.settings
+.factorypath
+.springBeans
+.sts4-cache/
+*.launch
+.env
+.env.*
+!.env.example
+application-local-secret.yml
+application-secret.yml
+application-prod-secret.yml
