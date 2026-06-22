@@ -13,9 +13,9 @@ spring:
     open-in-view: false
     properties:
       hibernate:
-        format_sql: true
+        format_sql: ${HIBERNATE_FORMAT_SQL:true}
   jackson:
-     time-zone: ${SPRING_JACKSON_TIME_ZONE:America/Lima}
+    time-zone: ${SPRING_JACKSON_TIME_ZONE:America/Lima}
 
 server:
   port: ${SERVER_PORT:8086}
