@@ -13,9 +13,12 @@ import com.capimovil.app.recorrido.dto.RecorridoResponse;
 import com.capimovil.app.recorrido.repository.RecorridoRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -162,11 +165,21 @@ public class RecorridoService {
     @Transactional(readOnly = true)
     public RecorridoActualMobileResponse obtenerRecorridoActualPorUsuarioConductor(UUID idUsuario) {
         Recorrido recorrido = recorridoRepository
-                .findFirstByIdUsuarioConductorAndEstadoTrueAndFechaEliminacionIsNullAndEstadoRecorridoInOrderByFechaDescHoraInicioProgramadaDesc(
+                .findFirstByIdUsuarioConductorAndEstadoTrueAndFechaEliminacionIsNullAndEstadoRecorridoOrderByFechaDescHoraInicioProgramadaDesc(
                         idUsuario,
-                        List.of("EN_CURSO", "PROGRAMADO")
+                        "EN_CURSO"
                 )
-                .orElseThrow(() -> new IllegalArgumentException("No existe recorrido activo para el conductor"));
+                .or(() -> recorridoRepository
+                        .findFirstByIdUsuarioConductorAndEstadoTrueAndFechaEliminacionIsNullAndEstadoRecorridoAndFechaOrderByHoraInicioProgramadaAsc(
+                                idUsuario,
+                                "PROGRAMADO",
+                                LocalDate.now()
+                        )
+                )
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "No existe recorrido activo para el conductor"
+                ));
 
         return new RecorridoActualMobileResponse(
                 recorrido.getIdRecorrido(),

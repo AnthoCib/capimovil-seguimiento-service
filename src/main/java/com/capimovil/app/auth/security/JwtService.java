@@ -66,12 +66,17 @@ public class JwtService {
             List<String> resultado = new ArrayList<>();
             for (Object role : roles) {
                 if (role != null) {
-                    resultado.add(role.toString());
+                    String normalized = RoleNormalizer.role(role.toString());
+                    if (normalized != null) {
+                        resultado.add(normalized);
+                    }
                 }
             }
             return resultado;
         }
-        return List.of();
+        String rol = parseClaims(token).get("rol", String.class);
+        String normalized = RoleNormalizer.role(rol);
+        return normalized == null ? List.of() : List.of(normalized);
     }
 
     public boolean validarToken(String token) {

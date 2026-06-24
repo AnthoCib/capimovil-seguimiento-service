@@ -46,7 +46,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     principal,
                     null,
                     principal.roles().stream()
-                            .map(role -> role.startsWith("ROLE_") ? role : "ROLE_" + role)
+                            .map(RoleNormalizer::role)
+                            .filter(java.util.Objects::nonNull)
                             .map(SimpleGrantedAuthority::new)
                             .collect(Collectors.toList())
             );
