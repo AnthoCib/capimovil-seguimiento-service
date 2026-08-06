@@ -1,5 +1,14 @@
 package com.capimovil.app.eventoabordaje.service;
 
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.capimovil.app.auth.security.SeguimientoJwtPrincipal;
 import com.capimovil.app.eventoabordaje.domain.EventoAbordaje;
 import com.capimovil.app.eventoabordaje.dto.EventoAbordajeRequest;
 import com.capimovil.app.eventoabordaje.dto.EventoAbordajeResponse;
@@ -7,22 +16,14 @@ import com.capimovil.app.eventoabordaje.repository.EventoAbordajeRepository;
 import com.capimovil.app.integration.notificaciones.SeguimientoNotificacionEvent;
 import com.capimovil.app.integration.transporte.TransporteServiceClient;
 import com.capimovil.app.integration.transporte.dto.ParaderoSnapshot;
-import com.capimovil.app.integration.transporte.dto.RutaEstudianteSnapshot;
 import com.capimovil.app.integration.usuarios.UsuariosServiceClient;
 import com.capimovil.app.integration.usuarios.dto.EstudianteSnapshot;
 import com.capimovil.app.integration.usuarios.dto.PadreSnapshot;
-import com.capimovil.app.auth.security.SeguimientoJwtPrincipal;
 import com.capimovil.app.recorrido.domain.Recorrido;
 import com.capimovil.app.recorrido.repository.RecorridoRepository;
+import com.capimovil.app.integration.transporte.dto.RutaSnapshot;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
-import java.util.List;
-import java.util.Set;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -89,7 +90,7 @@ public class EventoAbordajeService {
 
         EventoAbordaje guardado = eventoRepository.save(evento);
 
-        publicarNotificacionAbordaje(guardado, estudiante);
+        publicarNotificacionAbordaje(guardado, estudiante, recorrido, paradero);
         return toResponse(guardado);
     }
 
@@ -160,10 +161,19 @@ public class EventoAbordajeService {
         return texto == null || texto.isBlank() ? null : texto.trim();
     }
 
-    private String nombreCompleto(String nombres, String apellidoPaterno, String apellidoMaterno) {
-        return String.join(" ", List.of(nombres, apellidoPaterno, apellidoMaterno))
-                .trim()
-                .replaceAll("\\s+", " ");
+    private String nombreCompleto(
+            String nombres,
+            String apellidoPaterno,
+            String apellidoMaterno
+    ) {
+        return java.util.stream.Stream.of(
+                        nombres,
+                        apellidoPaterno,
+                        apellidoMaterno
+                )
+                .filter(valor -> valor != null && !valor.isBlank())
+                .map(String::trim)
+                .collect(java.util.stream.Collectors.joining(" "));
     }
 
     private EventoAbordajeResponse toResponse(EventoAbordaje evento) {
@@ -189,35 +199,125 @@ public class EventoAbordajeService {
         return String.format("EAB-%04d", total);
     }
 
-    private void publicarNotificacionAbordaje(EventoAbordaje evento, EstudianteSnapshot estudiante) {
+    private void publicarNotificacionAbordaje(
+            EventoAbordaje evento,
+            EstudianteSnapshot estudiante,
+            Recorrido recorrido,
+            ParaderoSnapshot paradero
+    ) {
         if (estudiante.idPadre() == null) {
+            log.warn(
+                    "El estudiante {} no tiene un padre asociado",
+                    estudiante.idEstudiante()
+            );
             return;
         }
 
+        /*
+         * La ruta se consulta para obtener puntoInicio y puntoFin.
+         * Si la consulta falla, se envía la notificación sin bloquear
+         * el registro del abordaje.
+         */
+        RutaSnapshot ruta = obtenerRutaParaNotificacion(
+                recorrido.getIdRuta()
+        );
+
         try {
-            PadreSnapshot padre = usuariosServiceClient.obtenerPadre(estudiante.idPadre());
+            PadreSnapshot padre =
+                    usuariosServiceClient.obtenerPadre(
+                            estudiante.idPadre()
+                    );
+
             if (padre == null || padre.idUsuario() == null) {
+                log.warn(
+                        "No se encontró el usuario del padre para estudiante={}",
+                        estudiante.idEstudiante()
+                );
                 return;
             }
 
-            String titulo = "Evento de abordaje: " + evento.getTipoEvento();
-            String mensaje = "Se registro " + evento.getTipoEvento()
-                    + " para el estudiante " + evento.getNombreEstudiante();
+            boolean esSubida =
+                    "SUBIDA".equalsIgnoreCase(
+                            evento.getTipoEvento()
+                    );
 
-            eventPublisher.publishEvent(new SeguimientoNotificacionEvent(
-                    "evento-abordaje:" + evento.getIdEvento(),
-                    padre.idUsuario().toString(),
-                    estudiante.idEstudiante().toString(),
-                    evento.getIdRecorrido().toString(),
-                    evento.getCodigoRecorrido() + "-" + evento.getTipoEvento(),
-                    titulo,
-                    mensaje,
-                    evento.getTipoEvento(),
-                    "SISTEMA"
-            ));
-        } catch (RuntimeException ex) {
-            log.warn("No fue posible preparar la notificacion de abordaje. evento={} detalle={}",
-                    evento.getIdEvento(), ex.getMessage());
+            String titulo = esSubida
+                    ? evento.getNombreEstudiante() + " subió al bus"
+                    : evento.getNombreEstudiante() + " bajó del bus";
+
+            String mensaje = esSubida
+                    ? "El abordaje fue registrado correctamente."
+                    : "El descenso fue registrado correctamente.";
+
+            eventPublisher.publishEvent(
+                    new SeguimientoNotificacionEvent(
+
+                            "evento-abordaje:"
+                                    + evento.getIdEvento(),
+
+                            padre.idUsuario().toString(),
+                            estudiante.idEstudiante().toString(),
+                            evento.getIdRecorrido().toString(),
+
+                            /*
+                             * Información que se mostrará en Android.
+                             */
+                            evento.getNombreEstudiante(),
+                            recorrido.getNombreRuta(),
+                            ruta != null
+                                    ? limpiarTexto(ruta.puntoInicio())
+                                    : null,
+                            ruta != null
+                                    ? limpiarTexto(ruta.puntoFin())
+                                    : null,
+                            paradero != null
+                                    ? limpiarTexto(paradero.nombre())
+                                    : null,
+                            paradero != null
+                                    ? limpiarTexto(paradero.direccion())
+                                    : null,
+
+                            evento.getCodigoRecorrido()
+                                    + "-"
+                                    + evento.getTipoEvento(),
+
+                            titulo,
+                            mensaje,
+                            evento.getTipoEvento(),
+                            "SISTEMA"
+                    )
+            );
+
+        } catch (RuntimeException exception) {
+            log.warn(
+                    "No fue posible preparar la notificación de abordaje. "
+                            + "evento={} detalle={}",
+                    evento.getIdEvento(),
+                    exception.getMessage()
+            );
+        }
+    }
+    
+    private RutaSnapshot obtenerRutaParaNotificacion(
+            UUID idRuta
+    ) {
+        if (idRuta == null) {
+            return null;
+        }
+
+        try {
+            return transporteServiceClient.obtenerRuta(idRuta);
+
+        } catch (RuntimeException exception) {
+            log.warn(
+                    "No se pudo obtener origen y destino para la ruta {}. "
+                            + "La notificación continuará sin esos datos. "
+                            + "Detalle={}",
+                    idRuta,
+                    exception.getMessage()
+            );
+
+            return null;
         }
     }
 }

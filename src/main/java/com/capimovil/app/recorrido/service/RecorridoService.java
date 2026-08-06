@@ -1,5 +1,17 @@
 package com.capimovil.app.recorrido.service;
 
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
 import com.capimovil.app.integration.notificaciones.SeguimientoNotificacionEvent;
 import com.capimovil.app.integration.transporte.TransporteServiceClient;
 import com.capimovil.app.integration.transporte.dto.BusSnapshot;
@@ -11,17 +23,8 @@ import com.capimovil.app.recorrido.dto.RecorridoActualMobileResponse;
 import com.capimovil.app.recorrido.dto.RecorridoRequest;
 import com.capimovil.app.recorrido.dto.RecorridoResponse;
 import com.capimovil.app.recorrido.repository.RecorridoRepository;
-import lombok.RequiredArgsConstructor;
-import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
-import java.time.LocalDate;
-import java.time.OffsetDateTime;
-import java.util.List;
-import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
@@ -32,6 +35,9 @@ public class RecorridoService {
     private final UsuariosServiceClient usuariosServiceClient;
     private final ApplicationEventPublisher eventPublisher;
 
+    private static final ZoneId ZONA_LIMA =
+            ZoneId.of("America/Lima");
+    
     @Transactional(readOnly = true)
     public List<RecorridoResponse> listar() {
         return recorridoRepository.findByFechaEliminacionIsNullOrderByFechaCreacionDesc()
@@ -89,28 +95,47 @@ public class RecorridoService {
         Recorrido recorrido = obtenerRecorridoActivo(idRecorrido);
 
         if (!"PROGRAMADO".equals(recorrido.getEstadoRecorrido())) {
-            throw new IllegalArgumentException("Solo se pueden iniciar recorridos en estado PROGRAMADO");
+            throw new IllegalArgumentException(
+                    "Solo se pueden iniciar recorridos en estado PROGRAMADO"
+            );
         }
 
-        if (recorridoRepository.existsByIdUsuarioConductorAndEstadoRecorridoAndFechaEliminacionIsNull(
-                recorrido.getIdUsuarioConductor(),
-                "EN_CURSO")) {
-            throw new IllegalArgumentException("El conductor ya tiene un recorrido EN_CURSO");
+        if (recorridoRepository
+                .existsByIdUsuarioConductorAndEstadoRecorridoAndFechaEliminacionIsNull(
+                        recorrido.getIdUsuarioConductor(),
+                        "EN_CURSO"
+                )) {
+            throw new IllegalArgumentException(
+                    "El conductor ya tiene un recorrido EN_CURSO"
+            );
         }
 
-        if (recorridoRepository.existsByIdBusAndEstadoRecorridoAndFechaEliminacionIsNull(
-                recorrido.getIdBus(),
-                "EN_CURSO")) {
-            throw new IllegalArgumentException("El bus ya tiene un recorrido EN_CURSO");
+        if (recorridoRepository
+                .existsByIdBusAndEstadoRecorridoAndFechaEliminacionIsNull(
+                        recorrido.getIdBus(),
+                        "EN_CURSO"
+                )) {
+            throw new IllegalArgumentException(
+                    "El bus ya tiene un recorrido EN_CURSO"
+            );
         }
 
         recorrido.setEstadoRecorrido("EN_CURSO");
+
         if (recorrido.getHoraInicioReal() == null) {
-            recorrido.setHoraInicioReal(OffsetDateTime.now());
+            recorrido.setHoraInicioReal(
+                    OffsetDateTime.now(ZONA_LIMA)
+            );
         }
 
-        Recorrido guardado = recorridoRepository.save(recorrido);
-        publicarNotificacionRecorrido(guardado, "RECORRIDO_INICIADO");
+        Recorrido guardado =
+                recorridoRepository.save(recorrido);
+
+        publicarNotificacionRecorrido(
+                guardado,
+                "RECORRIDO_INICIADO"
+        );
+
         return toResponse(guardado);
     }
 
@@ -119,19 +144,29 @@ public class RecorridoService {
         Recorrido recorrido = obtenerRecorridoActivo(idRecorrido);
 
         if (!"EN_CURSO".equals(recorrido.getEstadoRecorrido())) {
-            throw new IllegalArgumentException("Solo se pueden finalizar recorridos EN_CURSO");
+            throw new IllegalArgumentException(
+                    "Solo se pueden finalizar recorridos EN_CURSO"
+            );
         }
 
         recorrido.setEstadoRecorrido("FINALIZADO");
+
         if (recorrido.getHoraFinReal() == null) {
-            recorrido.setHoraFinReal(OffsetDateTime.now());
+            recorrido.setHoraFinReal(
+                    OffsetDateTime.now(ZONA_LIMA)
+            );
         }
 
-        Recorrido guardado = recorridoRepository.save(recorrido);
-        publicarNotificacionRecorrido(guardado, "RECORRIDO_FINALIZADO");
+        Recorrido guardado =
+                recorridoRepository.save(recorrido);
+
+        publicarNotificacionRecorrido(
+                guardado,
+                "RECORRIDO_FINALIZADO"
+        );
+
         return toResponse(guardado);
     }
-
     @Transactional
     public RecorridoResponse cancelar(UUID idRecorrido) {
         Recorrido recorrido = obtenerRecorridoActivo(idRecorrido);
@@ -151,34 +186,53 @@ public class RecorridoService {
 
     @Transactional
     public void eliminar(UUID idRecorrido) {
-        Recorrido recorrido = obtenerRecorridoActivo(idRecorrido);
+        Recorrido recorrido =
+                obtenerRecorridoActivo(idRecorrido);
 
         if ("EN_CURSO".equals(recorrido.getEstadoRecorrido())) {
-            throw new IllegalArgumentException("No se puede eliminar un recorrido EN_CURSO");
+            throw new IllegalArgumentException(
+                    "No se puede eliminar un recorrido EN_CURSO"
+            );
         }
 
         recorrido.setEstado(false);
-        recorrido.setFechaEliminacion(OffsetDateTime.now());
+        recorrido.setFechaEliminacion(
+                OffsetDateTime.now(ZONA_LIMA)
+        );
+
         recorridoRepository.save(recorrido);
     }
 
     @Transactional(readOnly = true)
-    public RecorridoActualMobileResponse obtenerRecorridoActualPorUsuarioConductor(UUID idUsuario) {
+    public RecorridoActualMobileResponse obtenerRecorridoActualPorUsuarioConductor(
+            UUID idUsuario
+    ) {
+        if (idUsuario == null) {
+            throw new IllegalArgumentException(
+                    "El identificador del usuario conductor es obligatorio"
+            );
+        }
+
+        LocalDate fechaActual = LocalDate.now(ZONA_LIMA);
+
         Recorrido recorrido = recorridoRepository
+                // Primero busca si el conductor ya tiene un recorrido en curso
                 .findFirstByIdUsuarioConductorAndEstadoTrueAndFechaEliminacionIsNullAndEstadoRecorridoOrderByFechaDescHoraInicioProgramadaDesc(
                         idUsuario,
                         "EN_CURSO"
                 )
+                // Si no hay uno en curso, busca el programado para hoy en Lima
                 .or(() -> recorridoRepository
                         .findFirstByIdUsuarioConductorAndEstadoTrueAndFechaEliminacionIsNullAndEstadoRecorridoAndFechaOrderByHoraInicioProgramadaAsc(
                                 idUsuario,
                                 "PROGRAMADO",
-                                LocalDate.now()
+                                fechaActual
                         )
                 )
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
-                        "No existe recorrido activo para el conductor"
+                        "No existe recorrido activo para el conductor en la fecha "
+                                + fechaActual
                 ));
 
         return new RecorridoActualMobileResponse(

@@ -21,6 +21,8 @@ import java.util.UUID;
 @Component
 public class UsuariosServiceClient {
 
+    private static final String CORRELATION_ID_HEADER = "X-Correlation-Id";
+
     private final RestClient restClient;
     private final JwtService jwtService;
 
@@ -36,74 +38,167 @@ public class UsuariosServiceClient {
         this.jwtService = jwtService;
     }
 
-    public ConductorSnapshot obtenerConductor(UUID idConductor) {
-        List<ConductorSnapshot> conductores = listarConductores();
-        return conductores.stream()
-                .filter(conductor -> idConductor.equals(conductor.idConductor()))
-                .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Conductor no encontrado"));
-    }
-
     public EstudianteSnapshot obtenerEstudiante(UUID idEstudiante) {
         try {
-            return restClient.get()
-                    .uri("/api/estudiantes/{idEstudiante}", idEstudiante)
+            EstudianteSnapshot estudiante = restClient.get()
+                    .uri("/api/estudiantes/{id}", idEstudiante)
                     .headers(this::aplicarSeguridadInterna)
                     .retrieve()
                     .body(EstudianteSnapshot.class);
-        } catch (RestClientResponseException ex) {
-            if (ex.getStatusCode().value() == 404) {
-                throw new IllegalArgumentException("Estudiante no encontrado");
-            }
-            throw new IntegracionUsuariosException("No fue posible consultar el estudiante", ex);
-        }
-    }
 
-    public PadreSnapshot obtenerPadre(UUID idPadre) {
-        List<PadreSnapshot> padres = listarPadres();
-        return padres.stream()
-                .filter(padre -> idPadre.equals(padre.idPadre()))
-                .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Padre no encontrado"));
+            if (estudiante == null) {
+                throw new IntegracionUsuariosException(
+                        "Usuarios-service devolvió una respuesta vacía para el estudiante " + idEstudiante
+                );
+            }
+
+            return estudiante;
+
+        } catch (RestClientResponseException ex) {
+            throw traducirExcepcionIntegracion("Estudiante", idEstudiante, ex);
+        }
     }
 
     public List<ConductorSnapshot> listarConductores() {
         try {
-            return restClient.get()
+            List<ConductorSnapshot> conductores = restClient.get()
                     .uri("/api/conductores")
                     .headers(this::aplicarSeguridadInterna)
                     .retrieve()
                     .body(new ParameterizedTypeReference<List<ConductorSnapshot>>() {});
+
+            return conductores != null ? conductores : List.of();
+
         } catch (RestClientResponseException ex) {
-            throw new IntegracionUsuariosException("No fue posible obtener conductores", ex);
+            throw new IntegracionUsuariosException(
+                    "No fue posible obtener la lista de conductores. HTTP "
+                            + ex.getStatusCode().value()
+                            + ". Respuesta: "
+                            + ex.getResponseBodyAsString(),
+                    ex
+            );
         }
     }
 
-    public List<PadreSnapshot> listarPadres() {
+    public ConductorSnapshot obtenerConductor(UUID idConductor) {
         try {
-            return restClient.get()
-                    .uri("/api/padres")
+            ConductorSnapshot conductor = restClient.get()
+                    .uri("/api/conductores/{id}", idConductor)
                     .headers(this::aplicarSeguridadInterna)
                     .retrieve()
-                    .body(new ParameterizedTypeReference<List<PadreSnapshot>>() {});
+                    .body(ConductorSnapshot.class);
+
+            if (conductor == null) {
+                throw new IntegracionUsuariosException(
+                        "Usuarios-service devolvió una respuesta vacía para el conductor " + idConductor
+                );
+            }
+
+            return conductor;
+
         } catch (RestClientResponseException ex) {
-            throw new IntegracionUsuariosException("No fue posible obtener padres", ex);
+            throw traducirExcepcionIntegracion("Conductor", idConductor, ex);
+        }
+    }
+
+    public ConductorSnapshot obtenerConductorPorUsuario(UUID idUsuario) {
+        try {
+            ConductorSnapshot conductor = restClient.get()
+                    .uri("/api/conductores/usuario/{idUsuario}", idUsuario)
+                    .headers(this::aplicarSeguridadInterna)
+                    .retrieve()
+                    .body(ConductorSnapshot.class);
+
+            if (conductor == null) {
+                throw new IntegracionUsuariosException(
+                        "Usuarios-service devolvió una respuesta vacía para el usuario " + idUsuario
+                );
+            }
+
+            return conductor;
+
+        } catch (RestClientResponseException ex) {
+            throw traducirExcepcionIntegracion("Conductor asociado al usuario", idUsuario, ex);
+        }
+    }
+
+    public PadreSnapshot obtenerPadre(UUID idPadre) {
+        try {
+            PadreSnapshot padre = restClient.get()
+                    .uri("/api/padres/{id}", idPadre)
+                    .headers(this::aplicarSeguridadInterna)
+                    .retrieve()
+                    .body(PadreSnapshot.class);
+
+            if (padre == null) {
+                throw new IntegracionUsuariosException(
+                        "Usuarios-service devolvió una respuesta vacía para el padre " + idPadre
+                );
+            }
+
+            return padre;
+
+        } catch (RestClientResponseException ex) {
+            throw traducirExcepcionIntegracion("Padre", idPadre, ex);
         }
     }
 
     private void aplicarSeguridadInterna(HttpHeaders headers) {
-        headers.setBearerAuth(jwtService.generarTokenInterno("capimovil-seguimiento-service", "ADMINISTRADOR"));
-        String correlationId = obtenerHeader("X-Correlation-Id");
+        headers.setBearerAuth(
+                jwtService.generarTokenInterno(
+                        "capimovil-seguimiento-service",
+                        "ADMINISTRADOR"
+                )
+        );
+
+        String correlationId = obtenerHeader(CORRELATION_ID_HEADER);
+
         if (correlationId != null && !correlationId.isBlank()) {
-            headers.set("X-Correlation-Id", correlationId);
+            headers.set(CORRELATION_ID_HEADER, correlationId);
         }
     }
 
-    private String obtenerHeader(String name) {
+    private String obtenerHeader(String nombre) {
         RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
-        if (!(attributes instanceof ServletRequestAttributes servletRequestAttributes)) {
+
+        if (!(attributes instanceof ServletRequestAttributes servletAttributes)) {
             return null;
         }
-        return servletRequestAttributes.getRequest().getHeader(name);
+
+        return servletAttributes.getRequest().getHeader(nombre);
+    }
+
+    private RuntimeException traducirExcepcionIntegracion(
+            String recurso,
+            UUID id,
+            RestClientResponseException ex
+    ) {
+        int status = ex.getStatusCode().value();
+
+        if (status == 401 || status == 403) {
+            return new IntegracionUsuariosException(
+                    "Usuarios-service rechazó la autorización al consultar "
+                            + recurso.toLowerCase()
+                            + ". HTTP "
+                            + status
+                            + ". Respuesta: "
+                            + ex.getResponseBodyAsString(),
+                    ex
+            );
+        }
+
+        if (status == 404) {
+            return new IllegalArgumentException(recurso + " no encontrado: " + id, ex);
+        }
+
+        return new IntegracionUsuariosException(
+                "No fue posible consultar "
+                        + recurso.toLowerCase()
+                        + ". HTTP "
+                        + status
+                        + ". Respuesta: "
+                        + ex.getResponseBodyAsString(),
+                ex
+        );
     }
 }

@@ -31,7 +31,7 @@ app:
     usuarios-service:
       base-url: ${USUARIOS_SERVICE_BASE_URL:http://localhost:8083}
     transporte-service:
-      base-url: ${TRANSPORTE_SERVICE_BASE_URL:http://localhost:8084}
+      base-url: ${TRANSPORTE_SERVICE_BASE_URL:http://transporte-service:8084}
     notificaciones-service:
       base-url: ${NOTIFICACIONES_SERVICE_BASE_URL:http://localhost:8085}
   bootstrap:
@@ -55,7 +55,7 @@ eureka:
       defaultZone: ${EUREKA_DEFAULT_ZONE:http://localhost:8761/eureka/}
   instance:
     prefer-ip-address: ${EUREKA_PREFER_IP_ADDRESS:true}
-    instance-id: ${spring.application.name}:${random.value}
+    instance-id: ${spring.application.name}:${HOSTNAME:${server.port}}
 
 logging:
   level:
@@ -81,7 +81,15 @@ spring:
     url: ${SEGUIMIENTO_DB_URL}
     username: ${SEGUIMIENTO_DB_USERNAME}
     password: ${SEGUIMIENTO_DB_PASSWORD}
-
 app:
-  bootstrap:
+ integrations:
+  usuarios-service:
+   base-url: ${USUARIOS_SERVICE_BASE_URL:http://usuarios-service:8083}
+
+ transporte-service:
+  base-url: ${TRANSPORTE_SERVICE_BASE_URL:http://transporte-service:8084}
+
+ notificaciones-service:
+  base-url: ${NOTIFICACIONES_SERVICE_BASE_URL:http://notificaciones-service:8085}
+ bootstrap:
     enabled: false

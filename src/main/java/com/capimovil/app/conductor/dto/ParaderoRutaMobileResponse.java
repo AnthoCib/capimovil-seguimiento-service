@@ -8,7 +8,7 @@ public record ParaderoRutaMobileResponse(
         String codigoParadero,
         String nombre,
         String direccion,
-        Integer ordenParada,
+        Integer orden,
         LocalTime horaEstimada,
         Double latitud,
         Double longitud

@@ -10,6 +10,7 @@ import lombok.Setter;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.UUID;
 
 @Getter
@@ -21,12 +22,28 @@ import java.util.UUID;
 @Table(
         name = "recorrido",
         indexes = {
-                @Index(name = "idx_recorrido_id_usuario_conductor", columnList = "id_usuario_conductor"),
-                @Index(name = "idx_recorrido_estado_recorrido", columnList = "estado_recorrido"),
-                @Index(name = "idx_recorrido_fecha_eliminacion", columnList = "fecha_eliminacion")
+                @Index(
+                        name = "idx_recorrido_id_usuario_conductor",
+                        columnList = "id_usuario_conductor"
+                ),
+                @Index(
+                        name = "idx_recorrido_estado_recorrido",
+                        columnList = "estado_recorrido"
+                ),
+                @Index(
+                        name = "idx_recorrido_fecha_eliminacion",
+                        columnList = "fecha_eliminacion"
+                ),
+                @Index(
+                        name = "idx_recorrido_conductor_fecha",
+                        columnList = "id_usuario_conductor,fecha"
+                )
         }
 )
 public class Recorrido {
+
+    private static final ZoneId ZONA_LIMA =
+            ZoneId.of("America/Lima");
 
     @Id
     @Column(name = "id_recorrido")
@@ -62,7 +79,12 @@ public class Recorrido {
     @Column(name = "nombre_conductor", nullable = false, length = 180)
     private String nombreConductor;
 
-    @Column(name = "codigo_recorrido", nullable = false, unique = true, length = 25)
+    @Column(
+            name = "codigo_recorrido",
+            nullable = false,
+            unique = true,
+            length = 25
+    )
     private String codigoRecorrido;
 
     @Column(name = "fecha", nullable = false)
@@ -80,7 +102,11 @@ public class Recorrido {
     @Column(name = "hora_fin_real")
     private OffsetDateTime horaFinReal;
 
-    @Column(name = "estado_recorrido", nullable = false, length = 20)
+    @Column(
+            name = "estado_recorrido",
+            nullable = false,
+            length = 20
+    )
     private String estadoRecorrido;
 
     @Column(name = "observaciones", length = 300)
@@ -100,22 +126,30 @@ public class Recorrido {
 
     @PrePersist
     public void prePersist() {
+        OffsetDateTime ahora =
+                OffsetDateTime.now(ZONA_LIMA);
+
         if (idRecorrido == null) {
             idRecorrido = UUID.randomUUID();
         }
-        if (estadoRecorrido == null) {
+
+        if (estadoRecorrido == null
+                || estadoRecorrido.isBlank()) {
             estadoRecorrido = "PROGRAMADO";
         }
+
         if (estado == null) {
             estado = true;
         }
+
         if (fechaCreacion == null) {
-            fechaCreacion = OffsetDateTime.now();
+            fechaCreacion = ahora;
         }
     }
 
     @PreUpdate
     public void preUpdate() {
-        fechaActualizacion = OffsetDateTime.now();
+        fechaActualizacion =
+                OffsetDateTime.now(ZONA_LIMA);
     }
 }

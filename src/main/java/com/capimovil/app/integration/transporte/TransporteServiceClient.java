@@ -69,25 +69,57 @@ public class TransporteServiceClient {
 
     public List<RutaEstudianteSnapshot> listarEstudiantesPorRuta(UUID idRuta) {
         try {
-            return restClient.get()
+            System.out.println("=== INTEGRACION TRANSPORTE ===");
+            System.out.println("Consultando estudiantes de ruta: " + idRuta);
+
+            List<RutaEstudianteSnapshot> resultado = restClient.get()
                     .uri("/api/rutas-estudiantes/ruta/{idRuta}", idRuta)
                     .headers(this::aplicarSeguridadInterna)
                     .retrieve()
                     .body(new ParameterizedTypeReference<List<RutaEstudianteSnapshot>>() {});
+
+            System.out.println("Cantidad estudiantes recibidos: " + (resultado == null ? 0 : resultado.size()));
+
+            return resultado == null ? List.of() : resultado;
+
         } catch (RestClientResponseException ex) {
-            throw new IntegracionTransporteException("No fue posible consultar los estudiantes de la ruta", ex);
+            System.out.println("ERROR transporte status: " + ex.getStatusCode().value());
+            System.out.println("ERROR transporte body: " + ex.getResponseBodyAsString());
+
+            throw new IntegracionTransporteException(
+                    "No fue posible consultar los estudiantes de la ruta. Status: "
+                            + ex.getStatusCode().value()
+                            + " Body: "
+                            + ex.getResponseBodyAsString(),
+                    ex
+            );
         }
     }
-
     public List<ParaderoSnapshot> listarParaderosPorRuta(UUID idRuta) {
         try {
-            return restClient.get()
+            System.out.println("Consultando paraderos de ruta: " + idRuta);
+
+            List<ParaderoSnapshot> resultado = restClient.get()
                     .uri("/api/paraderos/ruta/{idRuta}", idRuta)
                     .headers(this::aplicarSeguridadInterna)
                     .retrieve()
                     .body(new ParameterizedTypeReference<List<ParaderoSnapshot>>() {});
+
+            System.out.println("Cantidad paraderos recibidos: " + (resultado == null ? 0 : resultado.size()));
+
+            return resultado == null ? List.of() : resultado;
+
         } catch (RestClientResponseException ex) {
-            throw new IntegracionTransporteException("No fue posible consultar los paraderos de la ruta", ex);
+            System.out.println("ERROR paraderos transporte status: " + ex.getStatusCode().value());
+            System.out.println("ERROR paraderos transporte body: " + ex.getResponseBodyAsString());
+
+            throw new IntegracionTransporteException(
+                    "No fue posible consultar los paraderos de la ruta. Status: "
+                            + ex.getStatusCode().value()
+                            + " Body: "
+                            + ex.getResponseBodyAsString(),
+                    ex
+            );
         }
     }
 

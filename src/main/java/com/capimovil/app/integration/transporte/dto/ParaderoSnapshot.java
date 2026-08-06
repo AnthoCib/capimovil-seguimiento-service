@@ -12,6 +12,8 @@ public record ParaderoSnapshot(
         String direccion,
         Integer orden,
         LocalTime horaEstimada,
-        Boolean estado
+        Boolean estado,
+        Double latitud,
+        Double longitud
 ) {
 }

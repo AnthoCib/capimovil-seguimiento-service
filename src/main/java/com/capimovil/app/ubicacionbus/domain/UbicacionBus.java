@@ -7,9 +7,12 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+
+import org.locationtech.jts.geom.Point;
 
 @Getter
 @Setter
@@ -60,6 +63,12 @@ public class UbicacionBus {
     @Column(name = "fecha_creacion", nullable = false)
     private OffsetDateTime fechaCreacion;
 
+    @Column(
+            name = "ubicacion",
+            columnDefinition = "geometry(Point,4326)"
+        )
+        private Point ubicacion;
+    
     @PrePersist
     public void prePersist() {
         if (idUbicacion == null) {

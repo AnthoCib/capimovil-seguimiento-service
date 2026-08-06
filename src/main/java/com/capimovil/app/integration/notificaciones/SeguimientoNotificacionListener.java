@@ -14,23 +14,46 @@ public class SeguimientoNotificacionListener {
 
     private final NotificacionesServiceClient notificacionesServiceClient;
 
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void onNotificacion(SeguimientoNotificacionEvent event) {
-        NotificacionRequest request = new NotificacionRequest(
-                event.eventId(),
-                event.idUsuario(),
-                event.idEstudiante(),
-                event.idRecorrido(),
-                event.codigoNotificacion(),
-                event.titulo(),
-                event.mensaje(),
-                event.tipoNotificacion(),
-                event.canal()
-        );
+    @TransactionalEventListener(
+            phase = TransactionPhase.AFTER_COMMIT
+    )
+    public void onNotificacion(
+            SeguimientoNotificacionEvent event
+    ) {
+        NotificacionRequest request =
+                new NotificacionRequest(
+                        event.eventId(),
+                        event.idUsuario(),
+                        event.idEstudiante(),
+                        event.idRecorrido(),
 
-        NotificacionDeliveryStatus status = notificacionesServiceClient.enviar(request);
-        if (status != NotificacionDeliveryStatus.SENT && status != NotificacionDeliveryStatus.DUPLICATE) {
-            log.warn("Fallo el envio de notificacion de seguimiento. eventId={} status={}", event.eventId(), status);
+                        event.nombreEstudiante(),
+                        event.nombreRuta(),
+                        event.origen(),
+                        event.destino(),
+                        event.nombreParadero(),
+                        event.direccionParadero(),
+
+                        event.codigoNotificacion(),
+                        event.titulo(),
+                        event.mensaje(),
+                        event.tipoNotificacion(),
+                        event.canal()
+                );
+
+        NotificacionDeliveryStatus status =
+                notificacionesServiceClient.enviar(request);
+
+        if (
+                status != NotificacionDeliveryStatus.SENT
+                        && status
+                        != NotificacionDeliveryStatus.DUPLICATE
+        ) {
+            log.warn(
+                    "Falló el envío de la notificación. eventId={} status={}",
+                    event.eventId(),
+                    status
+            );
         }
     }
 }

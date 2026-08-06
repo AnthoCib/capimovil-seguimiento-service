@@ -36,18 +36,18 @@ public class RecorridoController {
         return recorridoService.registrar(request);
     }
 
-    @PostMapping("/{idRecorrido}/iniciar")
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR','CONDUCTOR')")
+    @PutMapping("/{idRecorrido}/iniciar")
+    @PreAuthorize("hasRole('CONDUCTOR') or hasRole('ADMINISTRADOR')")
     public RecorridoResponse iniciar(@PathVariable UUID idRecorrido) {
         return recorridoService.iniciar(idRecorrido);
     }
 
-    @PostMapping("/{idRecorrido}/finalizar")
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR','CONDUCTOR')")
+    @PutMapping("/{idRecorrido}/finalizar")
+    @PreAuthorize("hasRole('CONDUCTOR') or hasRole('ADMINISTRADOR')")
     public RecorridoResponse finalizar(@PathVariable UUID idRecorrido) {
         return recorridoService.finalizar(idRecorrido);
     }
-
+    
     @PostMapping("/{idRecorrido}/cancelar")
     @PreAuthorize("hasRole('ADMINISTRADOR')")
     public RecorridoResponse cancelar(@PathVariable UUID idRecorrido) {
